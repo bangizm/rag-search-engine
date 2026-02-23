@@ -4,6 +4,8 @@ import os
 import argparse
 import json
 import string
+from nltk.stem import PorterStemmer
+
 MAX_RESULTS = 40
 PROJECT_ROOT = os.path.dirname(os.path.dirname(__file__))
 MOVIE_FILEPATH = os.path.join(PROJECT_ROOT, "data", "movies.json")
@@ -17,8 +19,10 @@ def load_movies():
         print(f"Error: File {MOVIE_FILEPATH} not found.")
         return {"movies": []}
 
-def strclean(s):
-    return s.translate(str.maketrans("", "", string.punctuation)).lower()
+def strclean(s:str) -> str:
+    stemmer = PorterStemmer()
+    return stemmer.stem(s.translate(str.maketrans("", "", string.punctuation)).lower())
+    #return s.translate(str.maketrans("", "", string.punctuation)).lower()
 
 def tokenize(words):
     try:

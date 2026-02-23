@@ -18,8 +18,23 @@ def main() -> None:
     search_parser.add_argument("doc_id", type=int, help="Movie document id")
     search_parser.add_argument("term", type=str, help="Single word search term")
 
+    search_parser = subparsers.add_parser("idf", help="Return inverse document frequency for given search term.")
+    search_parser.add_argument("term", type=str, help="Single word search term")
+
+    search_parser = subparsers.add_parser("tfidf", help="Return term frequency inverse document frequency score for given movie document id and search term.")
+    search_parser.add_argument("doc_id", type=int, help="Movie document id")
+    search_parser.add_argument("term", type=str, help="Single word search term")
+
+    search_parser = subparsers.add_parser("bm25idf", help="Return BM25 inverse document frequency score for given search term.")
+    search_parser.add_argument("term", type=str, help="Single word search term")
+
+    bm25_tf_parser = subparsers.add_parser("bm25tf", help="Return BM25 term frequency score for a given document ID, term, and optional K1 parameter.")
+    bm25_tf_parser.add_argument("doc_id", type=int, help="Movie document id")
+    bm25_tf_parser.add_argument("term", type=str, help="Single word term to get BM25 TF score for")
+    bm25_tf_parser.add_argument("k1", type=float, nargs='?', default=BM25_K1, help="Tunable BM25 K1 parameter")
+    bm25_tf_parser.add_argument("b", type=float, nargs='?', default=BM25_B, help="Tunable BM25 B parameter")
+
     args = parser.parse_args()
-    movie_index = InvertedIndex()
     #print(f"__debug__ {args=}")
 
     match args.command:
@@ -30,8 +45,20 @@ def main() -> None:
             build_index()
             print("Successfully built and saved movie index to disk.")
         case "tf":
-            result = get_term_frequency(args.doc_id, args.term)
+            result = get_tf_command(args.doc_id, args.term)
             print(f"Search term '{args.term}' for movie id '{args.doc_id}' found {result} times.")
+        case "idf":
+            result = get_idf_command(args.term)
+            print(f"Inverse document frequency of '{args.term}': {result:.2f}")
+        case "tfidf":
+            result = get_tf_idf_command(args.doc_id, args.term)
+            print(f"TF-IDF score of '{args.term}' in document '{args.doc_id}': {result:.2f}")
+        case "bm25idf":
+            result = get_bm25_idf_command(args.term)
+            print(f"BM25 IDF score of '{args.term}': {result:.2f}")
+        case "bm25tf":
+            result = bm25_tf_command(args.doc_id, args.term, args.k1, args.b)
+            print(f"BM25 TF score of '{args.term}' in document '{args.doc_id}': {result:.2f}")
         case _:
             parser.print_help()
 

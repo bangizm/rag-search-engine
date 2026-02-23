@@ -4,12 +4,16 @@ from search_utils import *
 import string
 from nltk.stem import PorterStemmer
 from collections import Counter, defaultdict
+import math
+
 
 class InvertedIndex():
     def __init__(self):
         self.index: defaultdict[str, set] = defaultdict(set)   #dict[str, set[int]] = {} # maps tokens (strings) <> sets of document IDs (integers)
         self.docmap = {} # maps document IDs to full document objects
         self.term_frequencies: defaultdict[int, Counter[str, int]] = defaultdict(Counter) # ID (int) <> Counter (obj)  
+        self.doc_lengths: defaultdict[int, int] = defaultdict(int) # ID (int) <> document length in tokens (int)
+        self.doc_lengths_path = os.path.join(CACHE_DIR, "doc_lengths.pkl")
 
     def __add_document(self, doc_id: int, text: str) -> None:
         # tokenize input text, then add each token to the index with the document ID.
@@ -17,6 +21,7 @@ class InvertedIndex():
             #token = PorterStemmer().stem(token)
             self.index[token].add(doc_id)
             self.term_frequencies[doc_id][token] += 1
+        self.doc_lengths[doc_id] = sum(self.term_frequencies[doc_id].values())
 
     def __add_document_old(self, doc_id: int, text: str) -> None:
         # tokenize input text, then add each token to the index with the document ID.
@@ -42,12 +47,37 @@ class InvertedIndex():
         tokens = tokenize(term)
         #print(f"get_tf: tokens={tokens}")
         if len(tokens) != 1:
-            raise Exception("Error: expected single token term in get_tf, got {term=}")
+            raise Exception(f"Error: expected single token term in get_tf, got {term=}")
         if doc_id not in self.term_frequencies:
             return 0
         #print(f"get_tf: term_frequencies for doc_id {doc_id} = {self.term_frequencies[doc_id]}")
         return self.term_frequencies[doc_id][tokens[0]]
 
+    def get_idf(self, term):
+        tokens = tokenize(term)
+        if len(tokens) != 1:
+            raise Exception(f"Error: expected single token term in get_id, got {term=}")
+        print(f"get_idf: total_doc_count={len(self.docmap)}, term_match_doc_count={len(self.get_documents(tokens[0]))} for term '{tokens[0]}'")
+        return math.log((len(self.docmap) + 1) / (len(self.get_documents(tokens[0])) + 1))
+
+    def get_bm25_idf(self, term: str) -> float:
+        tokens = tokenize(term)
+        if len(tokens) != 1:
+            raise Exception(f"Error: expected single token term in get_bm25_idf, got {term=}")
+        N = len(self.docmap)
+        df = len(self.get_documents(tokens[0]))
+        return math.log((N - df + 0.5) / (df + 0.5) + 1)
+
+    def get_bm25_tf(self, doc_id, term, k1=BM25_K1, b=BM25_B) -> float:
+        tf = self.get_tf(doc_id, term)
+        length_norm = 1 - b + b * (self.doc_lengths[doc_id] / self.__get_avg_doc_length())
+        return (tf * (k1 + 1)) / (tf + k1 * length_norm)
+
+    def __get_avg_doc_length(self) -> float:
+        total_length = sum(self.doc_lengths.values())
+        num_docs = len(self.docmap)
+        return total_length / num_docs if num_docs > 0 else 0.0
+    
     def build(self):
         # Add movie data to index using __add_document() by concatenating title and description.
         movies = load_movies()["movies"]
@@ -71,8 +101,10 @@ class InvertedIndex():
             pickle.dump(self.docmap, f, protocol=pickle.HIGHEST_PROTOCOL)
         with open(os.path.join(cache_dir, "term_frequencies.pkl"), 'wb') as f:
             pickle.dump(self.term_frequencies, f, protocol=pickle.HIGHEST_PROTOCOL)
+        with open(self.doc_lengths_path, 'wb') as f:
+            pickle.dump(self.doc_lengths, f, protocol=pickle.HIGHEST_PROTOCOL)
 
-    def load(self):
+    def load(self,tf=True):
         abspath = os.path.abspath(".")
         cache_dir = os.path.join(abspath, "cache")
         
@@ -80,10 +112,14 @@ class InvertedIndex():
             self.index = pickle.load(f)
         with open(os.path.join(cache_dir, "docmap.pkl"), 'rb') as f:
             self.docmap = pickle.load(f)
+        with open(self.doc_lengths_path, 'rb') as f:
+            self.doc_lengths = pickle.load(f)
+        if tf==False:
+            return
         with open(os.path.join(cache_dir, "term_frequencies.pkl"), 'rb') as f:
             self.term_frequencies = pickle.load(f)
 
-def search_movies(query: str):
+def search_movies(query: str, print_limit=5):
     # load index and docmap from disk, then search for query string and print results.
     movie_index = InvertedIndex()
     movie_index.load()
@@ -94,7 +130,7 @@ def search_movies(query: str):
         results.extend(movie_index.get_documents(token))
     for idx, movie_id in enumerate(results):
         print(f'{idx+1}. {movie_index.docmap[movie_id]} {movie_id}')
-        if idx >= 5:
+        if idx >= print_limit:
             break
 
 def build_index():
@@ -102,7 +138,28 @@ def build_index():
     movie_index.build()
     movie_index.save()
 
-def get_term_frequency(doc_id, term):
+def get_tf_command(doc_id: int, term: str) -> int: # TF = # times term appears in doc ID
     movie_index = InvertedIndex()
     movie_index.load()
     return movie_index.get_tf(doc_id, term)
+
+def get_idf_command(term: str) -> float:  # IDF = log(N / df) -> #docs_total / #docs_containing_term)
+    movie_index = InvertedIndex()
+    movie_index.load(tf=False)
+    return movie_index.get_idf(term)
+
+def get_tf_idf_command(doc_id: int, term: str) -> float:  # TF-IDF = TF * IDF
+    tf = get_tf_command(doc_id, term)
+    idf = get_idf_command(term)
+    return tf * idf
+
+def get_bm25_idf_command(term: str) -> float:
+    movie_index = InvertedIndex()
+    movie_index.load(tf=False)
+    return movie_index.get_bm25_idf(term)
+
+def bm25_tf_command(doc_id: int, term: str, k1: float = BM25_K1, b: float = BM25_B) -> float:
+    movie_index = InvertedIndex()
+    movie_index.load()
+    return movie_index.get_bm25_tf(doc_id, term, k1, b)
+

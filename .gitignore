@@ -11,4 +11,5 @@ wheels/
 
 # Manually added
 /data/
+/cache/
 uv.lock

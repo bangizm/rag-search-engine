@@ -2,7 +2,7 @@
 
 import argparse
 from search_utils import *
-from invertedindex import * 
+from indexsearch_utils import * 
 
 
 def main() -> None:
@@ -11,24 +11,27 @@ def main() -> None:
 
     search_parser = subparsers.add_parser("search", help="Search movies using BM25")
     search_parser.add_argument("query", type=str, help="Search query")
+
     search_parser = subparsers.add_parser("build", help="Build movie inverted index and id docmap and save to disk")
-    #search_parser.add_argument("build", type=str, help="Build movie index and docmap save to disk")
+
+    search_parser = subparsers.add_parser("tf", help="Return search word term frequency for given movie document id.")
+    search_parser.add_argument("doc_id", type=int, help="Movie document id")
+    search_parser.add_argument("term", type=str, help="Single word search term")
 
     args = parser.parse_args()
-    print(f"__debug__ {args=}")
+    movie_index = InvertedIndex()
+    #print(f"__debug__ {args=}")
 
     match args.command:
         case "search":
-            # print the search query here
             print(f'Searching for: {args.query}')
-            movie_search(args.query)
+            search_movies(args.query)
         case "build":
-            movie_index = InvertedIndex()
-            movie_index.build()
-            movie_index.save()
-            docs = movie_index.get_documents('merida')
-            # # print a message containing the first ID of the document for the oken 'merida' (Doc 'id' 4651 'title' "Brave")
-            print(f"First document for token 'merida' = {docs[0]}")
+            build_index()
+            print("Successfully built and saved movie index to disk.")
+        case "tf":
+            result = get_term_frequency(args.doc_id, args.term)
+            print(f"Search term '{args.term}' for movie id '{args.doc_id}' found {result} times.")
         case _:
             parser.print_help()
 

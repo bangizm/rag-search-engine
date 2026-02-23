@@ -20,18 +20,17 @@ def load_movies():
         return {"movies": []}
 
 def strclean(s:str) -> str:
+    #return PorterStemmer.stem(s.translate(str.maketrans("", "", string.punctuation)).lower())
     stemmer = PorterStemmer()
     return stemmer.stem(s.translate(str.maketrans("", "", string.punctuation)).lower())
-    #return s.translate(str.maketrans("", "", string.punctuation)).lower()
 
-def tokenize(words):
+def tokenize(words: str) -> list[str]:
+    return [strclean(word) for word in words.split() if strclean(word) != '']
+
+def tokenize_wordlist(words: list[str]) -> list[str]:
     try:
         with open(STOPWORDS_FILEPATH, 'r') as f:
             stopwords = set(f.read().splitlines())
-            #print(f"DEBUG: Loaded {len(stopwords)} stopwords")
-            #tokens = strclean(s.lower()).split()
-            #tokens = strclean(words.lower()).split()
-            #tokens = [token for token in words if token not in for stopword in stopwords]
             tokens = [token for token in words if token not in stopwords]
             return tokens
     except FileNotFoundError:
@@ -42,10 +41,8 @@ def str_match(s1, s2):
     #### LOWER CHECK!  ALSO MAX REULTS CHECK.  ALSO EMPTY TOKENS CHECK
     s1_clean = strclean(s1.lower()).split()
     s2_clean = strclean(s2.lower()).split()
-    s1_clean = tokenize(s1_clean)
-    s2_clean = tokenize(s2_clean)
-    if s2 == "Faster, Pussycat! Kill! Kill!":
-        print(f"DEBUG: s1_clean: {s1_clean}, s2_clean: {s2_clean}")
+    s1_clean = tokenize_wordlist(s1_clean)
+    s2_clean = tokenize_wordlist(s2_clean)
     return any(word in s2_words for word in s1_clean for s2_words in s2_clean)
     #return any(word in s2_clean for word in s1_clean)
 
@@ -53,11 +50,20 @@ def str_match2(s1, s2):
     #### LOWER CHECK!  ALSO MAX REULTS CHECK.  ALSO EMPTY TOKENS CHECK
     s1_clean = strclean(s1.lower()).split()
     s2_clean = strclean(s2.lower())#.split()
-    if s2 == "Faster, Pussycat! Kill! Kill!":
-        print(f"DEBUG: s1_clean: {s1_clean}, s2_clean: {s2_clean}")
     return any(word in s2_clean for word in s1_clean)
 
-def movie_search(query):
+def movie_search(query, inverted_index):
+    tokens = tokenize_wordlist(strclean(query).split())
+    print(f"DEBUG: Tokens after cleaning and stopword removal: {tokens=}")
+    results = []
+    for token in tokens:
+        results.extend(inverted_index.get_documents(token))
+        #print(f"DEBUG: Results for token '{token=}': num results {inverted_index.get_documents(token)}")
+    #print(f"___DEBUG: Results for tokens '{tokens=}': num results {len(results)} {results=}")
+    for idx, movie_id in enumerate(results):
+        print(f'{idx+1}. {inverted_index.docmap[movie_id]} {movie_id}')
+    
+def movie_search_from_file(query):
     movie_db = load_movies()
     results = []
     for movie in movie_db["movies"]:

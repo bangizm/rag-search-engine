@@ -16,9 +16,7 @@ class InvertedIndex():
         self.doc_lengths_path = os.path.join(CACHE_DIR, "doc_lengths.pkl")
 
     def __add_document(self, doc_id: int, text: str) -> None:
-        # tokenize input text, then add each token to the index with the document ID.
         for token in tokenize(text):
-            #token = PorterStemmer().stem(token)
             self.index[token].add(doc_id)
             self.term_frequencies[doc_id][token] += 1
         self.doc_lengths[doc_id] = sum(self.term_frequencies[doc_id].values())
@@ -38,6 +36,11 @@ class InvertedIndex():
             else:
                 self.term_frequencies[doc_id][token] += 1
 
+    def __get_avg_doc_length(self) -> float:
+        total_length = sum(self.doc_lengths.values())
+        num_docs = len(self.docmap)
+        return total_length / num_docs if num_docs > 0 else 0.0
+    
     def get_documents(self, term: str) -> list[int]:
         # return set of document IDs for given token as a sorted ascending list.  Assume input is single word/token.
         return sorted(list(self.index.get(term.lower(), [])))
@@ -70,14 +73,34 @@ class InvertedIndex():
 
     def get_bm25_tf(self, doc_id, term, k1=BM25_K1, b=BM25_B) -> float:
         tf = self.get_tf(doc_id, term)
-        length_norm = 1 - b + b * (self.doc_lengths[doc_id] / self.__get_avg_doc_length())
+        length_norm = 1 - b + b * (self.doc_lengths.get(doc_id, 0) / self.__get_avg_doc_length()) if self.__get_avg_doc_length() > 0 else 1
         return (tf * (k1 + 1)) / (tf + k1 * length_norm)
 
-    def __get_avg_doc_length(self) -> float:
-        total_length = sum(self.doc_lengths.values())
-        num_docs = len(self.docmap)
-        return total_length / num_docs if num_docs > 0 else 0.0
-    
+    def get_bm25(self, doc_id: int, term: str) -> float:
+        return self.get_bm25_tf(doc_id, term) * self.get_bm25_idf(term)
+
+    def bm25_search(self, query: str, limit: int) -> list:
+        tokens = tokenize(query)
+        scores: defaultdict[int, float] = defaultdict(float)
+        for doc_id in self.docmap:
+            for token in tokens:
+                scores[doc_id] += self.get_bm25(doc_id, token)
+            #print(f"__debug__ bm25_search intermediate score for doc_id {doc_id}: {scores[doc_id]}")
+        results = sorted(scores.items(), key=lambda x: x[1], reverse=True)
+        print(f"__debug__ bm25_search results (doc_id, score): {results[:limit]}")
+        results = [(score, self.docmap[doc_id]) for doc_id, score in results[:limit]]
+        return results[:limit]
+
+        #tokens = tokenize(query)
+        #scores: defaultdict[int, float] = defaultdict(float)
+        #doc_ids = set()
+        #for token in tokens:
+        #    doc_ids.update(self.index.get(token, set()))
+        #for doc_id in doc_ids:
+        #    scores[doc_id] += self.get_bm25(doc_id, token)
+
+
+
     def build(self):
         # Add movie data to index using __add_document() by concatenating title and description.
         movies = load_movies()["movies"]
@@ -118,6 +141,11 @@ class InvertedIndex():
             return
         with open(os.path.join(cache_dir, "term_frequencies.pkl"), 'rb') as f:
             self.term_frequencies = pickle.load(f)
+
+def bm25_search_command(query: str, limit=5):
+    movie_index = InvertedIndex()
+    movie_index.load(tf=True)
+    return movie_index.bm25_search(query, limit)
 
 def search_movies(query: str, print_limit=5):
     # load index and docmap from disk, then search for query string and print results.

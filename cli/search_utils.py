@@ -23,13 +23,9 @@ def load_movies():
         print(f"Error: File {MOVIE_FILEPATH} not found.")
         return {"movies": []}
 
-def strclean(s:str) -> str:
-    #return PorterStemmer.stem(s.translate(str.maketrans("", "", string.punctuation)).lower())
+def strclean_old(s:str) -> str:
     stemmer = PorterStemmer()
     return stemmer.stem(s.translate(str.maketrans("", "", string.punctuation)).lower())
-
-def tokenize(words: str) -> list[str]:
-    return [strclean(word) for word in words.split() if strclean(word) != '']
 
 def tokenize_wordlist(words: list[str]) -> list[str]:
     try:
@@ -41,10 +37,28 @@ def tokenize_wordlist(words: list[str]) -> list[str]:
         print(f"Error: File {STOPWORDS_FILEPATH} not found.")
         return []   
 
+def strclean(s: str) -> list[str]:
+    stemmer = PorterStemmer()
+    tokens = [token.lower() for token in s.split()]
+    return [stemmer.stem(token.translate(str.maketrans("", "", string.punctuation))) for token in tokens]
+
+def tokenize(words: str) -> list[str]:
+    stemmer = PorterStemmer()
+    tokens = tokenize_wordlist(words.lower().translate(str.maketrans("", "", string.punctuation)).split())
+    return [stemmer.stem(token) for token in tokens]
+    
+    #1. Lowercase and remove punctuation from the entire string.
+    #2. Split into individual tokens.
+    #3. Remove stopwords.
+    #4. Apply stemming to the remaining tokens.
+    #tokens = [strclean(word) for word in words.split() if strclean(word) != '']
+    #return tokenize_wordlist(tokens)
+    #return [strclean(word) for word in words.split() if strclean(word) != '']
+
 def str_match(s1, s2):
     #### LOWER CHECK!  ALSO MAX REULTS CHECK.  ALSO EMPTY TOKENS CHECK
-    s1_clean = strclean(s1.lower()).split()
-    s2_clean = strclean(s2.lower()).split()
+    s1_clean = strclean_old(s1.lower()).split()
+    s2_clean = strclean_old(s2.lower()).split()
     s1_clean = tokenize_wordlist(s1_clean)
     s2_clean = tokenize_wordlist(s2_clean)
     return any(word in s2_words for word in s1_clean for s2_words in s2_clean)
@@ -52,12 +66,12 @@ def str_match(s1, s2):
 
 def str_match2(s1, s2):
     #### LOWER CHECK!  ALSO MAX REULTS CHECK.  ALSO EMPTY TOKENS CHECK
-    s1_clean = strclean(s1.lower()).split()
-    s2_clean = strclean(s2.lower())#.split()
+    s1_clean = strclean_old(s1.lower()).split()
+    s2_clean = strclean_old(s2.lower())#.split()
     return any(word in s2_clean for word in s1_clean)
 
 def movie_search(query, inverted_index):
-    tokens = tokenize_wordlist(strclean(query).split())
+    tokens = tokenize_wordlist(strclean_old(query).split())
     print(f"DEBUG: Tokens after cleaning and stopword removal: {tokens=}")
     results = []
     for token in tokens:

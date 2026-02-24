@@ -62,7 +62,6 @@ def str_match(s1, s2):
     s1_clean = tokenize_wordlist(s1_clean)
     s2_clean = tokenize_wordlist(s2_clean)
     return any(word in s2_words for word in s1_clean for s2_words in s2_clean)
-    #return any(word in s2_clean for word in s1_clean)
 
 def str_match2(s1, s2):
     #### LOWER CHECK!  ALSO MAX REULTS CHECK.  ALSO EMPTY TOKENS CHECK
@@ -73,11 +72,7 @@ def str_match2(s1, s2):
 def movie_search(query, inverted_index):
     tokens = tokenize_wordlist(strclean_old(query).split())
     print(f"DEBUG: Tokens after cleaning and stopword removal: {tokens=}")
-    results = []
-    for token in tokens:
-        results.extend(inverted_index.get_documents(token))
-        #print(f"DEBUG: Results for token '{token=}': num results {inverted_index.get_documents(token)}")
-    #print(f"___DEBUG: Results for tokens '{tokens=}': num results {len(results)} {results=}")
+    results = [token for token in tokens for token in inverted_index.get_documents(token)]
     for idx, movie_id in enumerate(results):
         print(f'{idx+1}. {inverted_index.docmap[movie_id]} {movie_id}')
     
